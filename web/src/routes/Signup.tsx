@@ -1,4 +1,4 @@
-import { A, useNavigate } from "@solidjs/router";
+import { useNavigate } from "@solidjs/router";
 import { createSignal } from "solid-js";
 import { AuthCard, Field, FormError } from "@/components/AuthCard";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { createSubmit } from "@/lib/form";
+import { paths } from "@/router";
 
 export default function Signup() {
   const { setUser } = useAuth();
@@ -15,7 +16,7 @@ export default function Signup() {
 
   const { submit, error, pending } = createSubmit(async () => {
     setUser(await api.signup({ email: email(), password: password() }));
-    navigate("/", { replace: true });
+    navigate(paths(), { replace: true });
   });
 
   return (
@@ -24,9 +25,9 @@ export default function Signup() {
       footer={
         <>
           Already have one?{" "}
-          <A href="/login" class="underline">
+          <a href={paths.login} class="underline">
             Log in
-          </A>
+          </a>
         </>
       }
     >
@@ -45,8 +46,8 @@ export default function Signup() {
             type="password"
             autocomplete="new-password"
             required
-            minLength={8}
-            maxLength={128}
+            minlength={8}
+            maxlength={128}
             value={password()}
             onInput={(e) => setPassword(e.currentTarget.value)}
           />

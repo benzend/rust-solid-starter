@@ -1,10 +1,10 @@
-import { A } from "@solidjs/router";
 import { createSignal, Show } from "solid-js";
 import { AuthCard, Field, FormError } from "@/components/AuthCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { createSubmit } from "@/lib/form";
+import { paths } from "@/router";
 
 export default function ForgotPassword() {
   const [email, setEmail] = createSignal("");
@@ -20,9 +20,9 @@ export default function ForgotPassword() {
       title="Reset your password"
       description="We'll email you a link to choose a new one."
       footer={
-        <A href="/login" class="underline">
+        <a href={paths.login} class="underline">
           Back to log in
-        </A>
+        </a>
       }
     >
       <Show

@@ -1,13 +1,11 @@
-import { type JSX, splitProps } from "solid-js";
+import type { JSX } from "@solidjs/web";
+import { omit } from "solid-js";
 import { cn } from "@/lib/utils";
 
 type DivProps = JSX.HTMLAttributes<HTMLDivElement>;
 
 function withClass(base: string) {
-  return (props: DivProps) => {
-    const [local, rest] = splitProps(props, ["class"]);
-    return <div class={cn(base, local.class)} {...rest} />;
-  };
+  return (props: DivProps) => <div class={cn(base, props.class)} {...omit(props, "class")} />;
 }
 
 export const Card = withClass(

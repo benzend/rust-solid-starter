@@ -74,3 +74,12 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+/* Solid Router marks claimed anchors with data-active / aria-current. */
+.nav-link {
+  @apply text-muted-foreground transition-colors hover:text-foreground;
+}
+.nav-link[data-active],
+.nav-link[aria-current="page"] {
+  @apply text-foreground;
+}

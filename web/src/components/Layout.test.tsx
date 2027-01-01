@@ -1,4 +1,4 @@
-import { MemoryRouter, Route } from "@solidjs/router";
+import { createRouter, memoryHistory } from "@solidjs/router";
 import { cleanup, render, screen } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import Layout from "@/components/Layout";
@@ -16,18 +16,20 @@ it("shows a fallback and reports the error when a page crashes", async () => {
     throw new Error("render failed");
   };
   vi.spyOn(api, "me").mockResolvedValue({ id: 1, email: "ada@example.com" });
+  const TestRouter = createRouter({
+    history: memoryHistory("/"),
+    routes: [{ path: "/", component: Broken }],
+  });
   render(() => (
     <AuthProvider>
-      <MemoryRouter root={Layout}>
-        <Route path="/" component={Broken} />
-      </MemoryRouter>
+      <TestRouter>{(props) => <Layout {...props} />}</TestRouter>
     </AuthProvider>
   ));
 
   expect(await screen.findByText("Something went wrong")).toBeTruthy();
   expect(screen.getByRole("link", { name: "Todos" })).toBeTruthy(); // the layout survives
   expect(log).toHaveBeenCalledWith(expect.objectContaining({ message: "render failed" }), {
-    source: "ErrorBoundary",
+    source: "Errored",
     requestId: undefined,
   });
 });
