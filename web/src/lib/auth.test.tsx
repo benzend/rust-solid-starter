@@ -123,14 +123,49 @@ describe("auth", () => {
 
   it("shows the API error when the session check fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.spyOn(api, "me").mockRejectedValue(
-      new ApiRequestError("Something went wrong.", 500, "req-5"),
-    );
+    const me = vi
+      .spyOn(api, "me")
+      .mockRejectedValue(new ApiRequestError("Something went wrong.", 500, "req-5"));
     renderAt("/");
 
     expect((await screen.findAllByText("Couldn't reach the API.")).length).toBeGreaterThan(0);
     expect(screen.queryByText("Something went wrong")).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Try again" }).length).toBeGreaterThan(0);
+    expect(me).toHaveBeenCalledTimes(1);
+
+    me.mockResolvedValue(ada);
+    const retries = screen.getAllByRole("button", { name: "Try again" });
+    expect(retries.length).toBeGreaterThan(0);
+    for (const retry of retries) fireEvent.click(retry);
+
+    expect(await screen.findByText("Secret todos")).toBeTruthy();
+    expect(me.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("keeps a fast login when the initial session check finishes later", async () => {
+    let resolveMe!: (reason: unknown) => void;
+    vi.spyOn(api, "me").mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          resolveMe = reject;
+        }),
+    );
+    vi.spyOn(api, "login").mockResolvedValue(ada);
+    renderAt("/login");
+
+    fireEvent.input(await screen.findByLabelText("Email"), {
+      target: { value: "ada@example.com" },
+    });
+    fireEvent.input(screen.getByLabelText("Password"), { target: { value: "hunter2hunter2" } });
+    flush();
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(await screen.findByText("Secret todos")).toBeTruthy();
+    expect(screen.getByText("ada@example.com")).toBeTruthy();
+
+    resolveMe(loggedOut());
+    await waitFor(() => expect(screen.getByText("Secret todos")).toBeTruthy());
+    expect(screen.getByText("ada@example.com")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Log in" })).toBeNull();
   });
 
   it("only redirects to paths on this site after login", () => {

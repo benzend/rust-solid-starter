@@ -78,11 +78,43 @@ describe("Home", () => {
 
     expect(await screen.findByText("Ship it")).toBeTruthy();
     expect(api.listTodos).toHaveBeenCalledTimes(1);
+    expect(
+      (screen.getByRole("checkbox", { name: 'Mark "Ship it" done' }) as HTMLInputElement).disabled,
+    ).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: 'Delete "Ship it"' }) as HTMLButtonElement).disabled,
+    ).toBe(true);
 
     const created = { id: 1, title: "Ship it", done: false };
     todos = [created];
     pending.resolve(created);
-    expect(await screen.findByText("1 left")).toBeTruthy();
+    await vi.waitFor(() => {
+      expect((screen.getByLabelText("New todo") as HTMLInputElement).value).toBe("");
+    });
+    expect(api.listTodos).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByText("Ship it")).toHaveLength(1);
+    expect(screen.getByText("1 left")).toBeTruthy();
+    expect(
+      (screen.getByRole("checkbox", { name: 'Mark "Ship it" done' }) as HTMLInputElement).disabled,
+    ).toBe(false);
+  });
+
+  it("rolls back a failed create", async () => {
+    vi.mocked(api.createTodo).mockRejectedValue(
+      new ApiRequestError("Something went wrong.", 500, "req-7"),
+    );
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(() => <Home />);
+
+    fireEvent.input(await screen.findByLabelText("New todo"), { target: { value: "Ship it" } });
+    flush();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Something went wrong. (ref req-7)",
+    );
+    expect(screen.queryByText("Ship it")).toBeNull();
+    expect((screen.getByLabelText("New todo") as HTMLInputElement).value).toBe("Ship it");
   });
 
   it("clears the input after create even if the refresh fails", async () => {
@@ -107,15 +139,20 @@ describe("Home", () => {
     expect(api.createTodo).toHaveBeenCalledTimes(1);
   });
 
-  it("rolls back a failed toggle", async () => {
+  it("shows the optimistic toggle, then rolls back a failed update", async () => {
     todos = [{ id: 1, title: "Ship it", done: false }];
-    vi.mocked(api.updateTodo).mockRejectedValue(new ApiRequestError("Not found.", 404, "req-1"));
+    const pending = deferred<Todo>();
+    vi.mocked(api.updateTodo).mockImplementation(() => pending.promise);
     render(() => <Home />);
 
     const box = await screen.findByRole("checkbox", { name: 'Mark "Ship it" done' });
     fireEvent.click(box);
     flush();
 
+    expect((box as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText("0 left")).toBeTruthy();
+
+    pending.reject(new ApiRequestError("Not found.", 404, "req-1"));
     expect((await screen.findByRole("alert")).textContent).toBe("Not found.");
     expect(
       (screen.getByRole("checkbox", { name: 'Mark "Ship it" done' }) as HTMLInputElement).checked,
@@ -123,13 +160,18 @@ describe("Home", () => {
     expect(screen.getByText("1 left")).toBeTruthy();
   });
 
-  it("rolls back a failed delete", async () => {
+  it("hides the row while delete is in flight, then restores it on failure", async () => {
     todos = [{ id: 1, title: "Ship it", done: false }];
-    vi.mocked(api.deleteTodo).mockRejectedValue(new ApiRequestError("Not found.", 404, "req-1"));
+    const pending = deferred<void>();
+    vi.mocked(api.deleteTodo).mockImplementation(() => pending.promise);
     render(() => <Home />);
 
     fireEvent.click(await screen.findByRole("button", { name: 'Delete "Ship it"' }));
+    flush();
 
+    expect(screen.queryByText("Ship it")).toBeNull();
+
+    pending.reject(new ApiRequestError("Not found.", 404, "req-1"));
     expect((await screen.findByRole("alert")).textContent).toBe("Not found.");
     expect(screen.getByText("Ship it")).toBeTruthy();
   });
@@ -142,10 +184,12 @@ describe("Home", () => {
     render(() => <Home />);
 
     expect(await screen.findByText("Couldn't reach the API.")).toBeTruthy();
+    expect(api.listTodos).toHaveBeenCalledTimes(1);
     vi.mocked(api.listTodos).mockImplementation(async () => todos);
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText("Nothing yet. Add your first todo above.")).toBeTruthy();
+    expect(api.listTodos).toHaveBeenCalledTimes(2);
   });
 
   it("shows server errors with a reference ID", async () => {

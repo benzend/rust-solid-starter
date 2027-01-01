@@ -25,14 +25,35 @@ async function fetchSession(): Promise<User | null> {
 
 export function AuthProvider(props: ParentProps) {
   // One writable derived source: `/api/me` loads it, login and logout write it.
-  const [user, setUser] = createSignal(() => fetchSession());
+  // Bumping `sessionEpoch` re-runs the derivation after an explicit write so a
+  // still-in-flight initial `/api/me` cannot commit over that write.
+  let sessionWrite: User | null | undefined;
+  const [sessionEpoch, setSessionEpoch] = createSignal(0);
+
+  const [user, setUserState] = createSignal(() => {
+    sessionEpoch();
+    if (sessionWrite !== undefined) {
+      const next = sessionWrite;
+      sessionWrite = undefined;
+      return next;
+    }
+    return fetchSession();
+  });
+
+  const setUser = (next: User) => {
+    sessionWrite = next;
+    setUserState(next);
+    setSessionEpoch((epoch) => epoch + 1);
+  };
 
   const auth: Auth = {
     user,
     setUser,
     logout: async () => {
       await api.logout();
-      setUser(null);
+      sessionWrite = null;
+      setUserState(null);
+      setSessionEpoch((epoch) => epoch + 1);
     },
   };
   return <AuthContext value={auth}>{props.children}</AuthContext>;

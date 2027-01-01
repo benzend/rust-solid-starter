@@ -32,13 +32,36 @@ export default function Home() {
   };
 
   const addTodo = action(function* (text: string) {
+    const tempId = nextTempId--;
     setTodos((draft) => {
-      draft.push({ id: nextTempId--, title: text, done: false });
+      draft.push({ id: tempId, title: text, done: false });
     });
-    return (yield api.createTodo({ title: text })) as Todo;
+    const created = (yield api.createTodo({ title: text })) as Todo;
+    try {
+      // Stay in the action until the refetch lands, so the overlay is not
+      // dropped before the saved row is in the store.
+      yield refresh(todos);
+    } catch (err) {
+      // Create already succeeded. Swap the temp row for the saved one inside
+      // this transaction; the caller still clears the input so a retry cannot
+      // insert a duplicate.
+      setTodos((draft) => {
+        const item = draft.find((todo) => todo.id === tempId);
+        if (item) {
+          item.id = created.id;
+          item.title = created.title;
+          item.done = created.done;
+        } else if (!draft.some((todo) => todo.id === created.id)) {
+          draft.push(created);
+        }
+      });
+      return { created, refreshError: err };
+    }
+    return { created, refreshError: null };
   });
 
   const toggleTodo = action(function* (todo: Todo) {
+    if (todo.id < 0) return;
     setTodos((draft) => {
       const item = draft.find((t) => t.id === todo.id);
       if (item) item.done = !todo.done;
@@ -48,6 +71,7 @@ export default function Home() {
   });
 
   const removeTodo = action(function* (todo: Todo) {
+    if (todo.id < 0) return;
     setTodos((draft) => draft.filter((t) => t.id !== todo.id));
     yield api.deleteTodo(todo.id);
     yield refresh(todos);
@@ -57,25 +81,12 @@ export default function Home() {
     e.preventDefault();
     const text = title();
     setError(null);
-    void (async () => {
-      let created: Todo;
-      try {
-        created = await addTodo(text);
-      } catch (err) {
-        showError(err);
-        return;
-      }
-      // The todo is on the server, so clear the input even if the refresh fails.
-      setTitle("");
-      try {
-        await refresh(todos);
-      } catch (err) {
-        setTodos((draft) => {
-          if (!draft.some((todo) => todo.id === created.id)) draft.push(created);
-        });
-        showError(err);
-      }
-    })();
+    void addTodo(text)
+      .then(({ refreshError }) => {
+        setTitle("");
+        if (refreshError) showError(refreshError);
+      })
+      .catch(showError);
   };
 
   const remaining = () => todos.filter((t) => !t.done).length;
@@ -122,40 +133,45 @@ export default function Home() {
             >
               <ul class="divide-y rounded-md border">
                 <For each={todos}>
-                  {(todo) => (
-                    <li class="flex items-center gap-3 px-3 py-2">
-                      <input
-                        type="checkbox"
-                        checked={todo.done}
-                        onChange={() => {
-                          setError(null);
-                          void toggleTodo(todo).catch(showError);
-                        }}
-                        aria-label={`Mark "${todo.title}" done`}
-                        class="size-4 accent-primary"
-                      />
-                      {/* Text is escaped by default; avoid innerHTML with user data. */}
-                      <span
-                        class={[
-                          "flex-1 text-sm",
-                          { "text-muted-foreground line-through": todo.done },
-                        ]}
-                      >
-                        {todo.title}
-                      </span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => {
-                          setError(null);
-                          void removeTodo(todo).catch(showError);
-                        }}
-                        aria-label={`Delete "${todo.title}"`}
-                      >
-                        <Trash />
-                      </Button>
-                    </li>
-                  )}
+                  {(todo) => {
+                    const pending = () => todo.id < 0;
+                    return (
+                      <li class="flex items-center gap-3 px-3 py-2">
+                        <input
+                          type="checkbox"
+                          checked={todo.done}
+                          disabled={pending()}
+                          onChange={() => {
+                            setError(null);
+                            void toggleTodo(todo).catch(showError);
+                          }}
+                          aria-label={`Mark "${todo.title}" done`}
+                          class="size-4 accent-primary"
+                        />
+                        {/* Text is escaped by default; avoid innerHTML with user data. */}
+                        <span
+                          class={[
+                            "flex-1 text-sm",
+                            { "text-muted-foreground line-through": todo.done },
+                          ]}
+                        >
+                          {todo.title}
+                        </span>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          disabled={pending()}
+                          onClick={() => {
+                            setError(null);
+                            void removeTodo(todo).catch(showError);
+                          }}
+                          aria-label={`Delete "${todo.title}"`}
+                        >
+                          <Trash />
+                        </Button>
+                      </li>
+                    );
+                  }}
                 </For>
               </ul>
               <p class="text-xs text-muted-foreground">{remaining()} left</p>
