@@ -5,7 +5,7 @@
 Axum API + SolidJS frontend + Postgres, with types shared from Rust to TypeScript.
 
 - **Server:** Axum 0.8, sqlx 0.9 (Postgres, migrations, compile-time checked queries), Tokio
-- **Frontend:** SolidJS 1.9, @solidjs/router, Vite 8, TypeScript 7
+- **Frontend:** SolidJS 2.0, @solidjs/router, Vite 8, TypeScript 7
 - **UI:** Tailwind v4 + shadcn/ui-style components (`web/src/components/ui`)
 - **Tooling:** Docker Compose, Biome, rustfmt + clippy, Vitest, GitHub Actions
 
@@ -57,6 +57,7 @@ web/
   src/lib/api.ts     typed fetch wrapper (+ api.test.ts)
   src/lib/errors.ts  reportError(): the frontend's one error-tracker file
   src/lib/auth.tsx   who's logged in (useAuth), shared through context
+  src/router.tsx     route tree (`createRouter`); links are plain `<a>` tags
   src/components/RequireAuth.tsx  wraps routes that need a login
   src/components/ui/ shadcn-style components (yours to edit)
   src/routes/        pages; non-home routes are lazy-loaded
@@ -92,7 +93,7 @@ Email + password accounts with sessions stored in Postgres. There's no auth serv
 
 - **Sessions:** logging in sets an HttpOnly, SameSite=Lax cookie holding a random token. The database stores only its SHA-256 hash. Sessions last 30 days from the last visit, logging out deletes the session, and a password reset logs out every session.
 - **Passwords:** hashed with Argon2id. Login checks a dummy hash for unknown emails, so response times don't reveal which emails have accounts.
-- **Protecting routes:** on the server, add `CurrentUser(user): CurrentUser` to a handler's arguments (requests without a session get a 401). On the frontend, put routes inside `<Route component={RequireAuth}>` in `index.tsx`, and read the user with `useAuth()`.
+- **Protecting routes:** on the server, add `CurrentUser(user): CurrentUser` to a handler's arguments (requests without a session get a 401). On the frontend, put routes under the pathless `RequireAuth` route in `router.tsx`, and read the user with `useAuth()`.
 - **Cross-site requests:** requests that change data are rejected when a browser sent them from another site (checked with `Sec-Fetch-Site`, falling back to `Origin`), on top of SameSite cookies.
 - **Rate limits:** login is limited per account and per IP, and sign-up and password reset per IP. The counts live in memory, which fits one app server; with several, move them to Postgres or Redis. IPs come from the last `X-Forwarded-For` entry, which kamal-proxy sets.
 - **Password reset:** "Forgot your password?" emails a link that works once and expires in an hour. The token is in the URL fragment (`#token=`), so it never reaches server logs.
@@ -233,7 +234,7 @@ Per-repository settings to turn on (GitHub doesn't copy them from a template):
 
 - **Every request gets an ID** (`x-request-id`, generated unless the client sends one). It's on every log line for that request and in the response headers. Server errors shown in the UI include it ("Something went wrong. (ref …)"), so a user's report can be matched to the logs.
 - **Server:** expected errors (validation, not found, bad JSON) return `{ message }` with a 4xx. Database errors and panics are logged at ERROR and return a generic 500; details never reach the client. Startup failures are logged the same way. Logs are text in dev and JSON lines in production (`LOG_FORMAT=json`, set in the Dockerfile), one line per request plus any errors. Read them with `kamal logs`.
-- **Frontend:** failed actions show the message inline. A page that crashes while rendering shows a "Something went wrong" screen inside the layout instead of a blank page. Uncaught errors and rejected promises are caught globally. All of these go through `reportError()`, which skips 4xx responses (user input, not bugs) and logs to the console.
+- **Frontend:** failed actions show the message inline. A page that crashes while rendering shows a "Something went wrong" screen inside the layout instead of a blank page (`Errored`). Uncaught errors and rejected promises are caught globally. All of these go through `reportError()`, which skips 4xx responses (user input, not bugs) and logs to the console. Data loading uses async memos and stores, with `Loading` for the first paint.
 
 ### Adding error tracking
 

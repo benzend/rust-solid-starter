@@ -1,6 +1,6 @@
 import { fileURLToPath, URL } from "node:url";
+import solid from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
-import solid from "vite-plugin-solid";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -16,5 +16,6 @@ export default defineConfig({
   },
   build: { target: "es2022" },
   // `npm test`: Vitest reuses this config, so the "@" alias and Solid JSX just work.
+  // The Vite plugin no longer sets the test environment.
   test: { environment: "happy-dom" },
 });

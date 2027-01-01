@@ -1,5 +1,6 @@
-import { createMemoryHistory, MemoryRouter, Route } from "@solidjs/router";
+import { createRouter, memoryHistory } from "@solidjs/router";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Layout from "@/components/Layout";
 import RequireAuth from "@/components/RequireAuth";
@@ -19,17 +20,21 @@ const loggedOut = () => new ApiRequestError("Please log in.", 401, "req-1");
 
 /** The app's routes at `path`, with a stand-in for the protected home page. */
 function renderAt(path: string) {
-  const history = createMemoryHistory();
-  history.set({ value: path });
+  const history = memoryHistory(path);
+  const TestRouter = createRouter({
+    history,
+    routes: [
+      {
+        component: RequireAuth,
+        children: [{ path: "/", component: () => <p>Secret todos</p> }],
+      },
+      { path: "/login", component: Login },
+      { path: "/reset-password", component: ResetPassword },
+    ],
+  });
   render(() => (
     <AuthProvider>
-      <MemoryRouter root={Layout} history={history}>
-        <Route component={RequireAuth}>
-          <Route path="/" component={() => <p>Secret todos</p>} />
-        </Route>
-        <Route path="/login" component={Login} />
-        <Route path="/reset-password" component={ResetPassword} />
-      </MemoryRouter>
+      <TestRouter>{(props) => <Layout {...props} />}</TestRouter>
     </AuthProvider>
   ));
   return history;
@@ -47,6 +52,7 @@ describe("auth", () => {
 
     fireEvent.input(screen.getByLabelText("Email"), { target: { value: "ada@example.com" } });
     fireEvent.input(screen.getByLabelText("Password"), { target: { value: "hunter2hunter2" } });
+    flush();
     fireEvent.click(screen.getByRole("button", { name: "Log in" }));
 
     expect(await screen.findByText("Secret todos")).toBeTruthy();
@@ -64,6 +70,7 @@ describe("auth", () => {
 
     fireEvent.input(await screen.findByLabelText("Email"), { target: { value: "a@b.co" } });
     fireEvent.input(screen.getByLabelText("Password"), { target: { value: "wrong-password" } });
+    flush();
     fireEvent.click(screen.getByRole("button", { name: "Log in" }));
 
     expect((await screen.findByRole("alert")).textContent).toBe("Email or password is incorrect.");
@@ -89,6 +96,7 @@ describe("auth", () => {
     fireEvent.input(await screen.findByLabelText("New password"), {
       target: { value: "a new password" },
     });
+    flush();
     fireEvent.click(screen.getByRole("button", { name: "Save and log in" }));
 
     expect(await screen.findByText("Secret todos")).toBeTruthy();

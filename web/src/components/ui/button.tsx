@@ -1,5 +1,6 @@
+import type { JSX } from "@solidjs/web";
 import { cva, type VariantProps } from "class-variance-authority";
-import { type JSX, splitProps } from "solid-js";
+import { omit } from "solid-js";
 import { cn } from "@/lib/utils";
 
 export const buttonVariants = cva(
@@ -30,12 +31,11 @@ export type ButtonProps = JSX.ButtonHTMLAttributes<HTMLButtonElement> &
   VariantProps<typeof buttonVariants>;
 
 export function Button(props: ButtonProps) {
-  const [local, rest] = splitProps(props, ["variant", "size", "class"]);
   return (
     <button
       type="button"
-      class={cn(buttonVariants({ variant: local.variant, size: local.size }), local.class)}
-      {...rest}
+      class={cn(buttonVariants({ variant: props.variant, size: props.size }), props.class)}
+      {...omit(props, "variant", "size", "class")}
     />
   );
 }

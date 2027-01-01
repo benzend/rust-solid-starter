@@ -1,4 +1,4 @@
-import { A, useNavigate, useSearchParams } from "@solidjs/router";
+import { useNavigate, useSearchParams } from "@solidjs/router";
 import { createSignal } from "solid-js";
 import { AuthCard, Field, FormError } from "@/components/AuthCard";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { safeNext, useAuth } from "@/lib/auth";
 import { createSubmit } from "@/lib/form";
+import { paths } from "@/router";
 
 export default function Login() {
   const { setUser } = useAuth();
@@ -25,9 +26,9 @@ export default function Login() {
       footer={
         <>
           No account yet?{" "}
-          <A href="/signup" class="underline">
+          <a href={paths.signup} class="underline">
             Sign up
-          </A>
+          </a>
         </>
       }
     >
@@ -54,9 +55,9 @@ export default function Login() {
         <Button type="submit" class="w-full" disabled={pending()}>
           Log in
         </Button>
-        <A href="/forgot-password" class="block text-center text-sm underline">
+        <a href={paths["forgot-password"]} class="block text-center text-sm underline">
           Forgot your password?
-        </A>
+        </a>
       </form>
     </AuthCard>
   );

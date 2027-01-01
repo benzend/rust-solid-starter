@@ -1,14 +1,19 @@
 // Who's logged in, shared with every component through context.
-import { createContext, createResource, type ParentProps, useContext } from "solid-js";
+import {
+  createContext,
+  createMemo,
+  createSignal,
+  type ParentProps,
+  refresh,
+  useContext,
+} from "solid-js";
 import { api } from "@/lib/api";
 import { ApiRequestError } from "@/lib/errors";
 import type { User } from "@/types/User";
 
 type Auth = {
-  /** The user, `null` when logged out, `undefined` while loading or if the check failed. */
-  user: () => User | null | undefined;
-  /** True when the API couldn't be reached to check. */
-  failed: () => boolean;
+  /** The signed-in user, or `null` when logged out. Reading it suspends until `/api/me` settles. */
+  user: () => User | null;
   /** Call after logging in, signing up or resetting a password. */
   setUser: (user: User) => void;
   logout: () => Promise<void>;
@@ -16,32 +21,41 @@ type Auth = {
 
 const AuthContext = createContext<Auth>();
 
+async function fetchSession(): Promise<User | null> {
+  try {
+    return await api.me();
+  } catch (err) {
+    if (err instanceof ApiRequestError && err.status === 401) return null;
+    throw err;
+  }
+}
+
 export function AuthProvider(props: ParentProps) {
-  const [current, { mutate }] = createResource(async () => {
-    try {
-      return await api.me();
-    } catch (err) {
-      if (err instanceof ApiRequestError && err.status === 401) return null;
-      throw err;
-    }
-  });
+  // The session is an async memo: `/api/me` is part of the reactive graph.
+  const session = createMemo(() => fetchSession());
+  // Login returns the user immediately; hold that until the next `/api/me`.
+  const [held, setHeld] = createSignal<User | null | undefined>(undefined);
 
   const auth: Auth = {
-    user: () => (current.error ? undefined : current()),
-    failed: () => Boolean(current.error),
-    setUser: (user) => mutate(user),
+    user: () => {
+      const local = held();
+      return local !== undefined ? local : session();
+    },
+    setUser: (user) => {
+      setHeld(user);
+      void refresh(session);
+    },
     logout: async () => {
       await api.logout();
-      mutate(null);
+      setHeld(null);
+      void refresh(session);
     },
   };
-  return <AuthContext.Provider value={auth}>{props.children}</AuthContext.Provider>;
+  return <AuthContext value={auth}>{props.children}</AuthContext>;
 }
 
 export function useAuth(): Auth {
-  const auth = useContext(AuthContext);
-  if (!auth) throw new Error("useAuth() must be used inside <AuthProvider>");
-  return auth;
+  return useContext(AuthContext);
 }
 
 /** Where to go after logging in: the `next` path if it's on this site, else home. */
