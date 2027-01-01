@@ -34,6 +34,7 @@ Run `make` to list every command.
 | `make prepare` | Refresh the `.sqlx/` query cache after changing SQL |
 | `make types` | Regenerate TypeScript types from Rust structs |
 | `make check` | fmt, clippy, `.sqlx/` cache check, Biome, and type-check (same as CI) |
+| CI | Also runs Playwright smoke tests against a built server |
 | `make up` | Build and run the production image + Postgres on :3000 |
 | `make e2e` | Playwright smoke tests against `make up` (or `BASE_URL`) |
 | `make deploy` | Deploy to your server with Kamal |

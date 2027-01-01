@@ -103,6 +103,36 @@ describe("auth", () => {
     expect(reset).toHaveBeenCalledWith({ token: "abc123", password: "a new password" });
   });
 
+  it("waits for a delayed session check before showing the protected page", async () => {
+    let resolveMe!: (user: typeof ada) => void;
+    vi.spyOn(api, "me").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveMe = resolve;
+        }),
+    );
+    renderAt("/");
+
+    expect(screen.queryByText("Secret todos")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Log in" })).toBeNull();
+
+    resolveMe(ada);
+    expect(await screen.findByText("Secret todos")).toBeTruthy();
+    expect(screen.getByText("ada@example.com")).toBeTruthy();
+  });
+
+  it("shows the API error when the session check fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(api, "me").mockRejectedValue(
+      new ApiRequestError("Something went wrong.", 500, "req-5"),
+    );
+    renderAt("/");
+
+    expect((await screen.findAllByText("Couldn't reach the API.")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Something went wrong")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Try again" }).length).toBeGreaterThan(0);
+  });
+
   it("only redirects to paths on this site after login", () => {
     expect(safeNext("/todos?x=1")).toBe("/todos?x=1");
     expect(safeNext(undefined)).toBe("/");

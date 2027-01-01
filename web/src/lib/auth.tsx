@@ -1,12 +1,5 @@
 // Who's logged in, shared with every component through context.
-import {
-  createContext,
-  createMemo,
-  createSignal,
-  type ParentProps,
-  refresh,
-  useContext,
-} from "solid-js";
+import { createContext, createSignal, type ParentProps, useContext } from "solid-js";
 import { api } from "@/lib/api";
 import { ApiRequestError } from "@/lib/errors";
 import type { User } from "@/types/User";
@@ -31,24 +24,15 @@ async function fetchSession(): Promise<User | null> {
 }
 
 export function AuthProvider(props: ParentProps) {
-  // The session is an async memo: `/api/me` is part of the reactive graph.
-  const session = createMemo(() => fetchSession());
-  // Login returns the user immediately; hold that until the next `/api/me`.
-  const [held, setHeld] = createSignal<User | null | undefined>(undefined);
+  // One writable derived source: `/api/me` loads it, login and logout write it.
+  const [user, setUser] = createSignal(() => fetchSession());
 
   const auth: Auth = {
-    user: () => {
-      const local = held();
-      return local !== undefined ? local : session();
-    },
-    setUser: (user) => {
-      setHeld(user);
-      void refresh(session);
-    },
+    user,
+    setUser,
     logout: async () => {
       await api.logout();
-      setHeld(null);
-      void refresh(session);
+      setUser(null);
     },
   };
   return <AuthContext value={auth}>{props.children}</AuthContext>;

@@ -10,6 +10,7 @@ import {
   refresh,
   Show,
 } from "solid-js";
+import { ApiLoadError } from "@/components/ApiLoadError";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -17,28 +18,24 @@ import { api } from "@/lib/api";
 import { reportError, userMessage } from "@/lib/errors";
 import type { Todo } from "@/types/Todo";
 
+let nextTempId = -1;
+
 export default function Home() {
   // The list is a store loaded from the API; mutations guess, then refresh.
   const [todos, setTodos] = createOptimisticStore(() => api.listTodos(), [] as Todo[]);
   const [title, setTitle] = createSignal("");
   const [error, setError] = createSignal<string | null>(null);
 
-  const run = async (work: () => Promise<void>) => {
-    setError(null);
-    try {
-      await work();
-    } catch (err) {
-      setError(userMessage(err));
-      reportError(err);
-    }
+  const showError = (err: unknown) => {
+    setError(userMessage(err));
+    reportError(err);
   };
 
   const addTodo = action(function* (text: string) {
-    const todo = (yield api.createTodo({ title: text })) as Todo;
     setTodos((draft) => {
-      draft.push(todo);
+      draft.push({ id: nextTempId--, title: text, done: false });
     });
-    yield refresh(todos);
+    return (yield api.createTodo({ title: text })) as Todo;
   });
 
   const toggleTodo = action(function* (todo: Todo) {
@@ -59,10 +56,26 @@ export default function Home() {
   const add = (e: SubmitEvent) => {
     e.preventDefault();
     const text = title();
-    run(async () => {
-      await addTodo(text);
+    setError(null);
+    void (async () => {
+      let created: Todo;
+      try {
+        created = await addTodo(text);
+      } catch (err) {
+        showError(err);
+        return;
+      }
+      // The todo is on the server, so clear the input even if the refresh fails.
       setTitle("");
-    });
+      try {
+        await refresh(todos);
+      } catch (err) {
+        setTodos((draft) => {
+          if (!draft.some((todo) => todo.id === created.id)) draft.push(created);
+        });
+        showError(err);
+      }
+    })();
   };
 
   const remaining = () => todos.filter((t) => !t.done).length;
@@ -95,7 +108,7 @@ export default function Home() {
           )}
         </Show>
 
-        <Errored fallback={<p class="text-sm text-destructive">Couldn't reach the API.</p>}>
+        <Errored fallback={(_error, reset) => <ApiLoadError reset={reset} class="space-y-3" />}>
           <Loading
             fallback={<p class="py-6 text-center text-sm text-muted-foreground">Loading…</p>}
           >
@@ -114,7 +127,10 @@ export default function Home() {
                       <input
                         type="checkbox"
                         checked={todo.done}
-                        onChange={() => run(() => toggleTodo(todo))}
+                        onChange={() => {
+                          setError(null);
+                          void toggleTodo(todo).catch(showError);
+                        }}
                         aria-label={`Mark "${todo.title}" done`}
                         class="size-4 accent-primary"
                       />
@@ -130,7 +146,10 @@ export default function Home() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        onClick={() => run(() => removeTodo(todo))}
+                        onClick={() => {
+                          setError(null);
+                          void removeTodo(todo).catch(showError);
+                        }}
                         aria-label={`Delete "${todo.title}"`}
                       >
                         <Trash />
