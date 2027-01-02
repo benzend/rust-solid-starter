@@ -1,12 +1,5 @@
 // Who's logged in, shared with every component through context.
-import {
-  createContext,
-  createMemo,
-  createSignal,
-  type ParentProps,
-  refresh,
-  useContext,
-} from "solid-js";
+import { createContext, createSignal, type ParentProps, useContext } from "solid-js";
 import { api } from "@/lib/api";
 import { ApiRequestError } from "@/lib/errors";
 import type { User } from "@/types/User";
@@ -31,24 +24,36 @@ async function fetchSession(): Promise<User | null> {
 }
 
 export function AuthProvider(props: ParentProps) {
-  // The session is an async memo: `/api/me` is part of the reactive graph.
-  const session = createMemo(() => fetchSession());
-  // Login returns the user immediately; hold that until the next `/api/me`.
-  const [held, setHeld] = createSignal<User | null | undefined>(undefined);
+  // One writable derived source: `/api/me` loads it, login and logout write it.
+  // Bumping `sessionEpoch` re-runs the derivation after an explicit write so a
+  // still-in-flight initial `/api/me` cannot commit over that write.
+  let sessionWrite: User | null | undefined;
+  const [sessionEpoch, setSessionEpoch] = createSignal(0);
+
+  const [user, setUserState] = createSignal(() => {
+    sessionEpoch();
+    if (sessionWrite !== undefined) {
+      const next = sessionWrite;
+      sessionWrite = undefined;
+      return next;
+    }
+    return fetchSession();
+  });
+
+  const setUser = (next: User) => {
+    sessionWrite = next;
+    setUserState(next);
+    setSessionEpoch((epoch) => epoch + 1);
+  };
 
   const auth: Auth = {
-    user: () => {
-      const local = held();
-      return local !== undefined ? local : session();
-    },
-    setUser: (user) => {
-      setHeld(user);
-      void refresh(session);
-    },
+    user,
+    setUser,
     logout: async () => {
       await api.logout();
-      setHeld(null);
-      void refresh(session);
+      sessionWrite = null;
+      setUserState(null);
+      setSessionEpoch((epoch) => epoch + 1);
     },
   };
   return <AuthContext value={auth}>{props.children}</AuthContext>;

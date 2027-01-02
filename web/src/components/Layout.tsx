@@ -1,6 +1,7 @@
 import { type RouteSectionProps, useNavigate } from "@solidjs/router";
 import type { ParentProps } from "solid-js";
-import { Errored, Loading, Show } from "solid-js";
+import { createEffect, Errored, Loading, Show } from "solid-js";
+import { ApiLoadError } from "@/components/ApiLoadError";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { reportError } from "@/lib/errors";
@@ -24,7 +25,9 @@ export default function Layout(props: ParentProps<RouteSectionProps>) {
           </a>
           <div class="ml-auto flex items-center gap-3">
             <Errored
-              fallback={<span class="text-sm text-destructive">Couldn't reach the API.</span>}
+              fallback={(_error, reset) => (
+                <ApiLoadError reset={reset} class="flex items-center gap-2" />
+              )}
             >
               <Loading fallback={null}>
                 <Show
@@ -69,7 +72,12 @@ export default function Layout(props: ParentProps<RouteSectionProps>) {
 }
 
 function Crashed(props: { error: () => unknown; reset: () => void }) {
-  reportError(props.error(), { source: "Errored" });
+  createEffect(
+    () => props.error(),
+    (error) => {
+      reportError(error, { source: "Errored" });
+    },
+  );
   return (
     <div role="alert" class="space-y-4 py-16 text-center">
       <h1 class="text-2xl font-semibold">Something went wrong</h1>

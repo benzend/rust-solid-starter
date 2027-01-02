@@ -103,6 +103,71 @@ describe("auth", () => {
     expect(reset).toHaveBeenCalledWith({ token: "abc123", password: "a new password" });
   });
 
+  it("waits for a delayed session check before showing the protected page", async () => {
+    let resolveMe!: (user: typeof ada) => void;
+    vi.spyOn(api, "me").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolveMe = resolve;
+        }),
+    );
+    renderAt("/");
+
+    expect(screen.queryByText("Secret todos")).toBeNull();
+    expect(screen.queryByRole("link", { name: "Log in" })).toBeNull();
+
+    resolveMe(ada);
+    expect(await screen.findByText("Secret todos")).toBeTruthy();
+    expect(screen.getByText("ada@example.com")).toBeTruthy();
+  });
+
+  it("shows the API error when the session check fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const me = vi
+      .spyOn(api, "me")
+      .mockRejectedValue(new ApiRequestError("Something went wrong.", 500, "req-5"));
+    renderAt("/");
+
+    expect((await screen.findAllByText("Couldn't reach the API.")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Something went wrong")).toBeNull();
+    expect(me).toHaveBeenCalledTimes(1);
+
+    me.mockResolvedValue(ada);
+    const retries = screen.getAllByRole("button", { name: "Try again" });
+    expect(retries.length).toBeGreaterThan(0);
+    for (const retry of retries) fireEvent.click(retry);
+
+    expect(await screen.findByText("Secret todos")).toBeTruthy();
+    expect(me.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it("keeps a fast login when the initial session check finishes later", async () => {
+    let resolveMe!: (reason: unknown) => void;
+    vi.spyOn(api, "me").mockImplementation(
+      () =>
+        new Promise((_, reject) => {
+          resolveMe = reject;
+        }),
+    );
+    vi.spyOn(api, "login").mockResolvedValue(ada);
+    renderAt("/login");
+
+    fireEvent.input(await screen.findByLabelText("Email"), {
+      target: { value: "ada@example.com" },
+    });
+    fireEvent.input(screen.getByLabelText("Password"), { target: { value: "hunter2hunter2" } });
+    flush();
+    fireEvent.click(screen.getByRole("button", { name: "Log in" }));
+
+    expect(await screen.findByText("Secret todos")).toBeTruthy();
+    expect(screen.getByText("ada@example.com")).toBeTruthy();
+
+    resolveMe(loggedOut());
+    await waitFor(() => expect(screen.getByText("Secret todos")).toBeTruthy());
+    expect(screen.getByText("ada@example.com")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Log in" })).toBeNull();
+  });
+
   it("only redirects to paths on this site after login", () => {
     expect(safeNext("/todos?x=1")).toBe("/todos?x=1");
     expect(safeNext(undefined)).toBe("/");

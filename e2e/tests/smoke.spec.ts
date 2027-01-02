@@ -61,8 +61,10 @@ test("todos can be added, completed and deleted", async ({ page }) => {
 
   await page.getByLabel("New todo").fill("Check the preview");
   await page.getByRole("button", { name: "Add" }).click();
+  await expect(page.getByLabel("New todo")).toHaveValue("");
   await expect(page.getByText("Check the preview")).toBeVisible();
   await expect(page.getByText("1 left")).toBeVisible();
+  await expect(page.getByLabel('Mark "Check the preview" done')).toBeEnabled();
 
   await page.getByLabel('Mark "Check the preview" done').check();
   await expect(page.getByText("0 left")).toBeVisible();
